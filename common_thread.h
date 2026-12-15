@@ -202,6 +202,20 @@ static __inline int sme_level3_threads(int nthreads) {
   }
   return nthreads < units ? nthreads : units;
 }
+#elif defined(ARCH_ARM64) && defined(BLAS_SME_UNITS) && defined(VORTEXM4_SME_KERNELS) && (defined(VORTEXM4) || defined(DYNAMIC_ARCH)) && \
+    (!defined(BFLOAT16) || !defined(BGEMM)) && !defined(HFLOAT16)
+#ifdef DYNAMIC_ARCH
+extern char *gotoblas_corename(void);
+#endif
+/* Linux: the same where the SME units are known, from SMIDR_EL1 or from OPENBLAS_SME_UNITS */
+static __inline int sme_level3_threads(int nthreads) {
+  int units;
+#ifdef DYNAMIC_ARCH
+  if (strcmp(gotoblas_corename(), "vortexm4") != 0) return nthreads;
+#endif
+  units = blas_sme_units();
+  return units > 0 && nthreads > units ? units : nthreads;
+}
 #else
 #define sme_level3_threads(nthreads) (nthreads)
 #endif

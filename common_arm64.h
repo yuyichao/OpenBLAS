@@ -75,6 +75,20 @@ USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #ifndef ASSEMBLER
 
+#if defined(OS_LINUX) && defined(SMP)
+/* SME units shared between cores, see driver/others/sme_units.c */
+#define BLAS_SME_UNITS 1
+#define BLAS_SME_MAX_UNITS 32
+typedef struct { unsigned long bits[1024 / (8 * sizeof(unsigned long))]; } blas_sme_mask_t;
+int blas_sme_units(void);
+int blas_sme_cpu_unit(int cpu);
+int blas_sme_current_unit(void);
+int blas_sme_unit_cpus(int unit);
+int blas_sme_unit_capacity(int unit);
+int blas_sme_bind(int unit, blas_sme_mask_t *saved);
+void blas_sme_unbind(const blas_sme_mask_t *saved);
+int openblas_sme_units_env(void);
+#endif
 
 #ifndef NO_AFFINITY
 static __inline int WhereAmI(void){

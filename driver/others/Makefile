@@ -14,6 +14,12 @@ endif
 
 # COMMONOBJS	+=  info.$(SUFFIX)
 
+ifeq ($(ARCH),arm64)
+ifdef SMP
+COMMONOBJS	+=  sme_units.$(SUFFIX)
+endif
+endif
+
 ifeq ($(DYNAMIC_ARCH), 1)
 ifeq ($(ARCH),arm64)
 COMMONOBJS	+=  dynamic_arm64.$(SUFFIX)
@@ -170,6 +176,9 @@ openblas_error_handle.$(SUFFIX) : openblas_error_handle.c
 	$(CC) $(CFLAGS) -c $< -o $(@F)
 
 openblas_env.$(SUFFIX) : openblas_env.c
+	$(CC) $(CFLAGS) -c $< -o $(@F)
+
+sme_units.$(SUFFIX) : sme_units.c
 	$(CC) $(CFLAGS) -c $< -o $(@F)
 
 openblas_cancel.$(SUFFIX) : openblas_cancel.c ../../common.h
