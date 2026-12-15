@@ -20,7 +20,7 @@
 #define SGEMM_DIRECT2X2 sgemm_direct_alpha_beta_sme1_2VLx2VL
 #endif
 
-#if defined(__ARM_FEATURE_SME) && defined(__clang__) && __clang_major__ >= 16
+#if defined(__ARM_FEATURE_SME) && ((defined(__clang__) && __clang_major__ >= 16) || (!defined(__clang__) && defined(__GNUC__) && __GNUC__ >= 14))
 #include <arm_sme.h>
 #endif
 
@@ -42,7 +42,7 @@ static uint64_t sve_cntw() {
 }
 #endif
 
-#if defined(__ARM_FEATURE_SME) && (defined(__ARM_FEATURE_LOCALLY_STREAMING) || defined(__apple_build_version__)) && defined(__clang__) && __clang_major__ >= 16
+#if defined(__ARM_FEATURE_SME) && (((defined(__ARM_FEATURE_LOCALLY_STREAMING) || defined(__apple_build_version__)) && defined(__clang__) && __clang_major__ >= 16) || (!defined(__clang__) && defined(__GNUC__) && __GNUC__ >= 14))
 // Outer product kernel.
 // Computes a 2SVL x 2SVL block of C, utilizing all four FP32 tiles of ZA.
 __attribute__((always_inline)) inline void
