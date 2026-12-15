@@ -166,7 +166,7 @@ blasint CNAME(blas_arg_t *args, BLASLONG *range_m, BLASLONG *range_n, FLOAT *sa,
 
 #else
 
-	GEMM_ITCOPY(bk, min_i, a + (is + j * lda) * COMPSIZE, lda, sa);
+	TRMM_ITCOPY(bk, min_i, a + (is + j * lda) * COMPSIZE, lda, sa);
 
 	TRSM_KERNEL(min_i, bk, bk, dm1,
 #ifdef COMPLEX
@@ -176,6 +176,11 @@ blasint CNAME(blas_arg_t *args, BLASLONG *range_m, BLASLONG *range_n, FLOAT *sa,
 		    sa,
 		    sb,
 		    a + (is + j * lda) * COMPSIZE, lda, 0);
+
+	/* The TRSM kernel leaves the solved block in sa in the layout of the
+	   TRMM copies, which is not always the one of the GEMM kernel that
+	   the SYRK kernel uses (interleaved GEMM copies of ARMV8SVE). */
+	GEMM_ITCOPY(bk, min_i, a + (is + j * lda) * COMPSIZE, lda, sa);
 
 	if (is < j + bk + min_j) {
 	  GEMM_OTCOPY(bk, min_i, a + (is + j * lda) * COMPSIZE, lda, sb2 + bk * (is - j - bk) * COMPSIZE);
