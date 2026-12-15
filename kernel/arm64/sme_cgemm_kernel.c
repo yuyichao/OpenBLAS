@@ -19,15 +19,15 @@ float r1=ra*rb;
 float r2=ia*ib;
 float r=r1-r2;
 float i=(ra+ia)*(rb+ib)-r1-r2;
-cfloat res={r,i};
+cfloat res=CMPLXF(r,i);
 return res;
 }
 #define KERNEL_ALPHA 0
 #define USE_VECTORIZED_PACKING 1
 
 
-static cfloat czero={0.,0.};
-static cfloat cone={1.,0.};
+static cfloat czero=0.;
+static cfloat cone=1.;
 
 #define MC 256
 #define KC 2048
@@ -530,8 +530,8 @@ static void cgemm_sme_TT(int M, int N, int K, const cfloat alpha, const cfloat *
 
 void CNAME(const char *transa, const char *transb, const BLASLONG m, const BLASLONG n, const BLASLONG k, const float alpha_r, const float alpha_i, const float *a, const BLASLONG lda, const float *b, const BLASLONG ldb, const float beta_r, const float beta_i, float *c, const BLASLONG ldc)
 {
-cfloat alpha={alpha_r,alpha_i};
-cfloat beta={beta_r,beta_i};
+cfloat alpha=CMPLXF(alpha_r,alpha_i);
+cfloat beta=CMPLXF(beta_r,beta_i);
     bool trans_a = (*transa == 'T' || *transa == 't' || *transa == 'C' || *transa == 'c');
     bool trans_b = (*transb == 'T' || *transb == 't' || *transb == 'C' || *transb == 'c');
     if (!trans_a && !trans_b) {
