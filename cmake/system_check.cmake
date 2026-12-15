@@ -164,6 +164,12 @@ set (CCOMMON_OPT "${CCOMMON_OPT} -DNO_SME")
 endif()
   file(REMOVE "${PROJECT_BINARY_DIR}/sme.S" "${PROJECT_BINARY_DIR}/sme.o")
 endif()
+
+# The SME kernels of VORTEXM4 are built without SVE, which needs clang, or GCC 16 and later
+set (VORTEXM4_SME 1)
+if (${CMAKE_C_COMPILER_ID} STREQUAL "GNU" AND ${CMAKE_C_COMPILER_VERSION} VERSION_LESS 16)
+  set (VORTEXM4_SME 0)
+endif ()
 endif()
 
 include(CheckIncludeFile)
