@@ -67,12 +67,10 @@ SK_INL sk_v sk_fmal(sk_v acc, sk_v a, sk_v b, const int t) {
   }
 }
 
-/* C block of MV vectors x NR columns at (a, b, c); the first skip rows of the block are left unchanged in C. */
-/* As in the reference GEMM for A op(B), alpha scales op(B) before the products. */
-SK_INL void sk_blk(const int TB, const int MV, const int NR, int skip, BLASLONG k, const FLOAT *a, BLASLONG lda,
-                   const FLOAT *b, BLASLONG ldb, FLOAT alpha, FLOAT beta, FLOAT *c, BLASLONG ldc) {
-  const sk_v va = SK_DUP(alpha), vb = SK_DUP(beta);
-  sk_v acc[4][2];
+/* Products of a block of MV vectors x NR columns at (a, b) into acc; alpha scales op(B) before the products. */
+SK_INL void sk_acc(const int TB, const int MV, const int NR, BLASLONG k, const FLOAT *a, BLASLONG lda,
+                   const FLOAT *b, BLASLONG ldb, FLOAT alpha, sk_v acc[4][2]) {
+  const sk_v va = SK_DUP(alpha);
   for (int j = 0; j < NR; ++j)
     for (int h = 0; h < MV; ++h) acc[j][h] = SK_DUP(0);
   BLASLONG l = 0;
@@ -107,6 +105,15 @@ SK_INL void sk_blk(const int TB, const int MV, const int NR, int skip, BLASLONG 
       for (int h = 0; h < MV; ++h) acc[j][h] = SK_FMA(acc[j][h], av[h], bj);
     }
   }
+}
+
+/* C block of MV vectors x NR columns at (a, b, c); the first skip rows of the block are left unchanged in C. */
+/* As in the reference GEMM for A op(B), alpha scales op(B) before the products. */
+SK_INL void sk_blk(const int TB, const int MV, const int NR, int skip, BLASLONG k, const FLOAT *a, BLASLONG lda,
+                   const FLOAT *b, BLASLONG ldb, FLOAT alpha, FLOAT beta, FLOAT *c, BLASLONG ldc) {
+  const sk_v vb = SK_DUP(beta);
+  sk_v acc[4][2];
+  sk_acc(TB, MV, NR, k, a, lda, b, ldb, alpha, acc);
   for (int j = 0; j < NR; ++j) {
     FLOAT *cj = c + j * ldc;
     for (int h = 0; h < MV; ++h) {
@@ -223,9 +230,9 @@ static inline void sk_gemm_tn(BLASLONG m, BLASLONG n, BLASLONG k, FLOAT alpha, c
   }
 }
 
-/* C = alpha A^T B^T + beta C: plain loops. */
-static inline void sk_gemm_tt(BLASLONG m, BLASLONG n, BLASLONG k, FLOAT alpha, const FLOAT *a, BLASLONG lda,
-                              const FLOAT *b, BLASLONG ldb, FLOAT beta, FLOAT *c, BLASLONG ldc) {
+/* C(i, j) for i < m, j < n of C = alpha A^T B^T + beta C: plain loops. */
+static inline void sk_tt_loops(BLASLONG m, BLASLONG n, BLASLONG k, FLOAT alpha, const FLOAT *a, BLASLONG lda,
+                               const FLOAT *b, BLASLONG ldb, FLOAT beta, FLOAT *c, BLASLONG ldc) {
   for (BLASLONG j = 0; j < n; ++j)
     for (BLASLONG i = 0; i < m; ++i) {
       FLOAT s = 0;
@@ -233,6 +240,83 @@ static inline void sk_gemm_tt(BLASLONG m, BLASLONG n, BLASLONG k, FLOAT alpha, c
       FLOAT *cc = c + i + j * ldc;
       *cc = alpha * s + (beta == (FLOAT)0 ? (FLOAT)0 : beta * *cc);
     }
+}
+
+/* Block of C = alpha A^T B^T + beta C for NR rows i of C and MV vectors of columns j, as the block of
+   C^T = B A that sk_acc gives (acc[i][h]: C(i, h-th vector of j)), transposed in registers when NR is 4.
+   The first skip columns of the block are left unchanged in C. As in the reference GEMM, alpha scales the sums. */
+SK_INL void sk_blk_tt(const int MV, const int NR, int skip, BLASLONG k, const FLOAT *a, BLASLONG lda, const FLOAT *b,
+                      BLASLONG ldb, FLOAT alpha, FLOAT beta, FLOAT *c, BLASLONG ldc) {
+  sk_v acc[4][2];
+  sk_acc(0, MV, NR, k, b, ldb, a, lda, 1, acc);
+  if (NR == 4) {
+    const sk_v va = SK_DUP(alpha), vb = SK_DUP(beta);
+    for (int h = 0; h < MV; ++h) {
+      sk_v col[4][4 / SK_NV]; /* col[t][p]: C(rows p * SK_NV.., column h * SK_NV + t) */
+#ifdef DOUBLE
+      for (int p = 0; p < 2; ++p) {
+        col[0][p] = vtrn1q_f64(acc[2 * p][h], acc[2 * p + 1][h]);
+        col[1][p] = vtrn2q_f64(acc[2 * p][h], acc[2 * p + 1][h]);
+      }
+#else
+      const float32x4_t l01 = vtrn1q_f32(acc[0][h], acc[1][h]), h01 = vtrn2q_f32(acc[0][h], acc[1][h]);
+      const float32x4_t l23 = vtrn1q_f32(acc[2][h], acc[3][h]), h23 = vtrn2q_f32(acc[2][h], acc[3][h]);
+#define SK_T64(f, x, y) vreinterpretq_f32_f64(f(vreinterpretq_f64_f32(x), vreinterpretq_f64_f32(y)))
+      col[0][0] = SK_T64(vtrn1q_f64, l01, l23);
+      col[1][0] = SK_T64(vtrn1q_f64, h01, h23);
+      col[2][0] = SK_T64(vtrn2q_f64, l01, l23);
+      col[3][0] = SK_T64(vtrn2q_f64, h01, h23);
+#undef SK_T64
+#endif
+      for (int t = 0; t < SK_NV; ++t) {
+        if (h * SK_NV + t < skip) continue;
+        FLOAT *cj = c + (h * SK_NV + t) * ldc;
+        for (int p = 0; p < 4 / SK_NV; ++p) {
+          const sk_v r = SK_MUL(col[t][p], va);
+          SK_ST(cj + p * SK_NV, beta == (FLOAT)0 ? r : SK_FMA(r, SK_LD(cj + p * SK_NV), vb));
+        }
+      }
+    }
+  } else {
+    for (int i = 0; i < NR; ++i)
+      for (int h = 0; h < MV; ++h) {
+        FLOAT tmp[SK_NV];
+        SK_ST(tmp, acc[i][h]);
+        for (int t = h ? 0 : skip; t < SK_NV; ++t) {
+          FLOAT *cc = c + i + (h * SK_NV + t) * ldc;
+          *cc = alpha * tmp[t] + (beta == (FLOAT)0 ? (FLOAT)0 : beta * *cc);
+        }
+      }
+  }
+}
+
+/* NR rows of C = alpha A^T B^T + beta C: two-vector column blocks, one-vector blocks, the column tail overlapped. */
+SK_INL void sk_row_tt(const int NR, BLASLONG n, BLASLONG k, const FLOAT *a, BLASLONG lda, const FLOAT *b,
+                      BLASLONG ldb, FLOAT alpha, FLOAT beta, FLOAT *c, BLASLONG ldc) {
+  BLASLONG j = 0;
+  for (; j + 2 * SK_NV <= n; j += 2 * SK_NV) sk_blk_tt(2, NR, 0, k, a, lda, b + j, ldb, alpha, beta, c + j * ldc, ldc);
+  if (j + SK_NV <= n) {
+    sk_blk_tt(1, NR, 0, k, a, lda, b + j, ldb, alpha, beta, c + j * ldc, ldc);
+    j += SK_NV;
+  }
+  if (j < n) {
+    if (n >= SK_NV)
+      sk_blk_tt(1, NR, (int)(SK_NV - (n - j)), k, a, lda, b + n - SK_NV, ldb, alpha, beta, c + (n - SK_NV) * ldc, ldc);
+    else
+      sk_tt_loops(NR, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
+  }
+}
+
+/* C = alpha A^T B^T + beta C. */
+static inline void sk_gemm_tt(BLASLONG m, BLASLONG n, BLASLONG k, FLOAT alpha, const FLOAT *a, BLASLONG lda,
+                              const FLOAT *b, BLASLONG ldb, FLOAT beta, FLOAT *c, BLASLONG ldc) {
+  BLASLONG i = 0;
+  for (; i + 4 <= m; i += 4) sk_row_tt(4, n, k, a + i * lda, lda, b, ldb, alpha, beta, c + i, ldc);
+  switch (m - i) {
+    case 3: sk_row_tt(3, n, k, a + i * lda, lda, b, ldb, alpha, beta, c + i, ldc); break;
+    case 2: sk_row_tt(2, n, k, a + i * lda, lda, b, ldb, alpha, beta, c + i, ldc); break;
+    case 1: sk_row_tt(1, n, k, a + i * lda, lda, b, ldb, alpha, beta, c + i, ldc); break;
+  }
 }
 
 #endif
