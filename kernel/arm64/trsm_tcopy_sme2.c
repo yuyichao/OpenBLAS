@@ -31,41 +31,51 @@ THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "sme2_gemm_copy.h"
 
 #ifndef LOWER
-#define KEEP(r, c) ((r) > (c))
+#define ZL 0
 #else
-#define KEEP(r, c) ((r) < (c))
+#define ZL 1
 #endif
-#ifndef UNIT
-#define INV(x) (ONE / (x))
+#ifdef UNIT
+#define UNITD 1
 #else
-#define INV(x) (ONE)
+#define UNITD 0
+#endif
+
+#if ZL
+#define PART(COPY, ZERO)   \
+  COPY(i2, w, ap, lda, b); \
+  ZERO(m - i2, w, b + i2 * w)
+#else
+#define PART(COPY, ZERO) \
+  ZERO(i1, w, b);        \
+  COPY(m - i1, w, ap + i1 * lda, lda, b + i1 * w)
+#endif
+/* Panels of w columns: the rows on the kept side of the diagonal copied, the others zeroed, then in the diagonal
+   block the zero side of the diagonal and the inverted diagonal. In one streaming call when large enough, so that
+   the core does not touch the diagonal block between the SME unit's copy and its kernel. */
+#define PANELS(COPY, ZERO, TRINV)                                                                  \
+  for (BLASLONG j0 = 0, w; j0 < n; j0 += w, b += m * w) {                                         \
+    w = n - j0 < S2C_W ? n - j0 : S2C_W;                                                           \
+    const BLASLONG lo = offset + j0, i1 = s2c_clip(lo, 0, m), i2 = s2c_clip(lo + w, i1, m);        \
+    const FLOAT *ap = a + j0;                                                                     \
+    PART(COPY, ZERO);                                                                              \
+    TRINV(i1, i2, w, -lo, ZL, UNITD, b);                                                           \
+  }
+
+#ifdef HAVE_SME2_GEMM
+__arm_locally_streaming static __attribute__((noinline)) void panels_sme(BLASLONG m, BLASLONG n, FLOAT *a,
+                                                                         BLASLONG lda, BLASLONG offset, FLOAT *b) {
+  PANELS(s2c_rows_s, s2c_zero_s, s2c_trinv_s)
+}
 #endif
 
 int CNAME(BLASLONG m, BLASLONG n, FLOAT *a, BLASLONG lda, BLASLONG offset, FLOAT *b) {
-  for (BLASLONG j0 = 0; j0 < n; j0 += S2C_W) {
-    const BLASLONG w = n - j0 < S2C_W ? n - j0 : S2C_W, lo = offset + j0;
-    const FLOAT *ap = a + j0;
-    const BLASLONG i1 = s2c_clip(lo, 0, m), i2 = s2c_clip(lo + w, i1, m);
-#ifndef LOWER
-    s2c_zero(i1, w, b);
-    s2c_rows(m - i2, w, ap + i2 * lda, lda, b + i2 * w);
-#else
-    s2c_rows(i1, w, ap, lda, b);
-    s2c_zero(m - i2, w, b + i2 * w);
-#endif
-    /* Diagonal block: a copy, then the zero side of the diagonal (column d of row i) and the inverted diagonal. */
-    s2c_rows(i2 - i1, w, ap + i1 * lda, lda, b + i1 * w);
-    for (BLASLONG i = i1; i < i2; ++i) {
-      const BLASLONG d = i - lo;
-      FLOAT *bi = b + i * w;
-      if (KEEP(0, 1)) {
-        for (BLASLONG c = 0; c < d; ++c) bi[c] = ZERO;
-      } else {
-        for (BLASLONG c = d + 1; c < w; ++c) bi[c] = ZERO;
-      }
-      bi[d] = INV(bi[d]);
-    }
-    b += m * w;
+#ifdef HAVE_SME2_GEMM
+  if (m * n >= S2C_SME && s2_usable()) {
+    panels_sme(m, n, a, lda, offset, b);
+    return 0;
   }
+#endif
+  PANELS(s2c_rows, s2c_zero, s2c_trinv)
   return 0;
 }
