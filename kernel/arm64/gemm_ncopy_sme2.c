@@ -28,6 +28,7 @@ THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /* A panels of the SME2 kernels (sme2_gemm_packed.h) from op(A) with contiguous columns. */
 
 #include "common.h"
+#define S2C_SME 64 /* timed on Apple M5 with GEMM from 8 x 8 up (S2C_SME in sme2_gemm_copy.h) */
 #include "sme2_gemm_copy.h"
 
 int CNAME(BLASLONG m, BLASLONG n, FLOAT *a, BLASLONG lda, FLOAT *b) {

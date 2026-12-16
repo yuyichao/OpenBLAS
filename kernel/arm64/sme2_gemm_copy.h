@@ -39,8 +39,12 @@ THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 static inline BLASLONG s2c_clip(BLASLONG x, BLASLONG lo, BLASLONG hi) { return x < lo ? lo : (x > hi ? hi : x); }
 
 #ifdef HAVE_SME2_GEMM
-/* Streaming-mode copies: the SME unit moves data faster than NEON. Below S2C_SME elements NEON is faster. */
+/* Streaming-mode copies: the SME unit moves data faster than NEON, but the kernel then reads data the core has just
+   touched, or the reverse, and that hand-off costs. Below S2C_SME elements per call NEON is faster. The break-even
+   depends on how the routine uses the panels, so each copy sets its own S2C_SME before including this header. */
+#ifndef S2C_SME
 #define S2C_SME 512
+#endif
 #ifdef DOUBLE
 #define S2C_VL 8
 #define S2C_WL(a, b) svwhilelt_b64_s64(a, b)

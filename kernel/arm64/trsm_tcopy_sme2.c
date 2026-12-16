@@ -28,6 +28,7 @@ THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /* A panels of the SME2 TRSM kernels from a transposed upper (LOWER: lower) triangular matrix, as trsm_utcopy_2.c. */
 
 #include "common.h"
+#define S2C_SME 128 /* timed on Apple M5 with TRSM from 8 x 8 up (S2C_SME in sme2_gemm_copy.h) */
 #include "sme2_gemm_copy.h"
 
 #ifndef LOWER
