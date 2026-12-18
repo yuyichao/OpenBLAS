@@ -28,6 +28,7 @@ THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /* A panels of the SME2 kernels from the upper (LOWER: lower) triangle of a symmetric matrix, as symm_ucopy_2.c. */
 
 #include "common.h"
+#define S2C_SME 0 /* timed on Apple M5 with SYMM from 8 x 8 up: no size where NEON was clearly faster */
 #include "sme2_gemm_copy.h"
 
 int CNAME(BLASLONG m, BLASLONG n, FLOAT *a, BLASLONG lda, BLASLONG posX, BLASLONG posY, FLOAT *b) {
