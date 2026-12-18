@@ -54,8 +54,8 @@ THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <sys/auxv.h>
 #endif
 
-/* SME2 with a 512-bit streaming vector length (the kernels assume 16 fp32 lanes).
-   The vector length is read through inline asm: as a pure intrinsic svcntsw() can be
+/* The streaming vector length in fp32 lanes.
+   It is read through inline asm: as a pure intrinsic svcntsw() can be
    speculated above the FEAT_SME2 test (clang if-converts the conjunction), and RDSVL
    is undefined on cores without FEAT_SME. */
 /* Noinline, so that clang cannot if-convert the call above the FEAT_SME2 test. */
@@ -68,7 +68,9 @@ static int s2_sme2_svl_lanes(void) {
   return (int)(svl / 4);
 }
 
-static inline int s2_usable(void) {
+/* SME2 (and SME_F64F64 for double) at any streaming vector length with at least four lanes (the ZA moves
+   go four slices at a time): the direct s2_gemm path. That leaves out double precision at 128 bits. */
+static inline int s2_usable_any_vl(void) {
   static int ok = -1;
   if (ok < 0) {
     int sme2 = 0;
@@ -90,8 +92,20 @@ static inline int s2_usable(void) {
     if (!(getauxval(AT_HWCAP2) & (1UL << 25))) sme2 = 0; /* HWCAP2_SME_F64F64 */
 #endif
 #endif
-    ok = sme2 && s2_sme2_svl_lanes() == 16;
+#ifdef DOUBLE
+    ok = sme2 && s2_sme2_svl_lanes() >= 8;
+#else
+    ok = sme2;
+#endif
   }
+  return ok;
+}
+
+/* The same with a 512-bit streaming vector length, which the kernels of the level-3 driver need (their
+   unrolling is fixed in param.h). */
+static inline int s2_usable(void) {
+  static int ok = -1;
+  if (ok < 0) ok = s2_usable_any_vl() && s2_sme2_svl_lanes() == 16;
   return ok;
 }
 

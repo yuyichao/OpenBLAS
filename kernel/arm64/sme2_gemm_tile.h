@@ -56,7 +56,11 @@ S2_TARGET_PUSH
 #endif
 
 #ifdef DOUBLE
+#ifdef S2_VLA
+#define S2_VL ((int)svcntsd()) /* lanes of a streaming vector, read at run time */
+#else
 #define S2_VL 8
+#endif
 #define S2_NT 8
 typedef svfloat64_t s2_v;
 typedef svfloat64x4_t s2_v4;
@@ -83,7 +87,11 @@ typedef svfloat64x4_t s2_v4;
 #define S2_WRV(t, s, v) svwrite_ver_za64_f64_m(t, s, svptrue_b64(), v)
 #define S2_MLA(c, v, a) svmla_n_f64_x(svptrue_b64(), c, v, a)
 #else
+#ifdef S2_VLA
+#define S2_VL ((int)svcntsw())
+#else
 #define S2_VL 16
+#endif
 #define S2_NT 4
 typedef svfloat32_t s2_v;
 typedef svfloat32x4_t s2_v4;
