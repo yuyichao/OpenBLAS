@@ -42,6 +42,8 @@ THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *  - Problems of fewer than S2_SMALL_WORK multiply-adds run in plain loops, below the cost of streaming mode.
  */
 
+/* The direct path works at any streaming vector length: S2_VL is read at run time (S2_VLA). */
+#define S2_VLA 1
 #include "sme2_gemm_tile.h"
 #include "sme2_gemm_detect.h"
 #include <stdlib.h>
@@ -52,6 +54,11 @@ THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 /* The file is built with the SME flags of its target (no SME2); the functions here enable SME2 themselves. */
 S2_TARGET_PUSH
+/* GCC 14 and later crash at -O3 in loop unswitching of these kernels now that S2_VL depends on the streaming
+   vector length: it reads such a loop bound as an integer constant (GCC PR129572). Undone by S2_TARGET_POP. */
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("no-unswitch-loops")
+#endif
 
 #define S2_CH (S2_NT * S2_VL) /* columns of A moved through ZA per transposition pass */
 #define S2_TN2 (S2_NT / 2)    /* tiles along N of the half-width tail kernel */

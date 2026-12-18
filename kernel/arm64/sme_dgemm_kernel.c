@@ -1443,7 +1443,7 @@ void CNAME(const char *transa, const char *transb, const BLASLONG m, const BLASL
     bool trans_a = (*transa == 'T' || *transa == 't' || *transa == 'C' || *transa == 'c');
     bool trans_b = (*transb == 'T' || *transb == 't' || *transb == 'C' || *transb == 'c');
 #if defined(HAVE_SME2_GEMM)
-    if (s2_usable() && S2_FITS(m, n, k)) {
+    if (s2_usable_any_vl() && S2_FITS(m, n, k)) {
         s2_gemm(trans_a, trans_b, m, n, k, *alpha, a, lda, b, ldb, *beta, c, ldc);
         return;
     }
