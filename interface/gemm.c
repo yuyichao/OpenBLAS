@@ -121,6 +121,14 @@ static int (*gemm[])(blas_arg_t *, BLASLONG *, BLASLONG *, IFLOAT *, IFLOAT *, B
 #endif
 };
 
+/* one thread per shared SME unit for real GEMM, the other threads use the level-3 driver */
+#if defined(ARCH_ARM64) && defined(BLAS_SME_UNITS) && defined(SMP_SERVER) && \
+    (defined(USE_SGEMM_KERNEL_DIRECT) || defined(DYNAMIC_ARCH)) && \
+    !defined(COMPLEX) && !defined(GEMM3M) && !defined(BFLOAT16) && !defined(HFLOAT16)
+#include "gemm_sme_thread.h"
+#define USE_GEMM_SME_THREAD 1
+#endif
+
 #if defined(SMALL_MATRIX_OPT) && !defined(GEMM3M) && !defined(XDOUBLE) && !defined(HFLOAT16) && !defined(BGEMM)
 #define USE_SMALL_MATRIX_OPT 1
 #else
@@ -630,6 +638,18 @@ if (sme_kernel && *(FLOAT *)args.alpha != ZERO &&
 if (sme_kernel)
 {
 char* TA,*TB;
+#ifdef USE_GEMM_SME_THREAD
+{
+/* the kernels of the level-3 driver use SME as well on VORTEXM4 */
+int plain = 1;
+#if defined(DYNAMIC_ARCH)
+plain = strcmp(gotoblas_corename(), "vortexm4") != 0;
+#elif defined(VORTEXM4)
+plain = 0;
+#endif
+if (gemm_sme_thread(&args, transa, transb, plain)) return;
+}
+#endif
       if (transa & 1) 
         TA = "T";
 	else 

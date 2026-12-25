@@ -50,6 +50,10 @@ GenerateNamedObjects("abs.c" "" "c_abs" 0 "" "" 1 )
 GenerateNamedObjects("abs.c" "DOUBLE" "z_abs" 0 "" "" 1)
 GenerateNamedObjects("openblas_get_config.c;openblas_get_parallel.c" "" "" 0 "" "" 1)
 
+if (ARM64 AND USE_THREAD)
+  list(APPEND COMMON_SOURCES sme_units.c)
+endif ()
+
 if (DYNAMIC_ARCH)
   if (ARM64)
     list(APPEND COMMON_SOURCES dynamic_arm64.c)

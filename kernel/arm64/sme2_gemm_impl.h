@@ -589,7 +589,7 @@ static void s2_run(const s2_job *jb, void *work) {
 /*
  * SME units that threads can use: Apple M4 and M5 have one per cluster of the fastest cores. M5 Pro and M5 Max,
  * whose second tier is "Performance" rather than "Efficiency", have two per "Super" cluster (third-party
- * measurement, not verified here). Elsewhere assume one.
+ * measurement, not verified here). On Linux see driver/others/sme_units.c. Elsewhere assume one.
  */
 static int s2_units(void) {
   static int n = 0;
@@ -605,6 +605,11 @@ static int s2_units(void) {
       u = cpus / per;
     len = sizeof(name) - 1;
     if (sysctlbyname("hw.perflevel1.name", name, &len, NULL, 0) == 0 && strcmp(name, "Performance") == 0) u *= 2;
+#elif defined(BLAS_SME_UNITS)
+    /* Linux: where the units are not known (SMIDR_EL1 of a virtual machine on Apple M5 Max does not tell), four
+       threads gave the highest rate there: 1.6 times that of one thread, and 1.1 times that of sixteen. */
+    u = blas_sme_units();
+    if (u == 0) u = 4;
 #endif
     n = u;
   }
